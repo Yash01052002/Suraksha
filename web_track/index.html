@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Live location — Suraksha</title>
+
+  <!-- Leaflet + OpenStreetMap: no Google Maps API key required -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+
+  <style>
+    :root {
+      --red: #e53935;
+      --green: #2e7d32;
+      --orange: #ef6c00;
+      --ink: #1a1a2e;
+      --surface: #ffffff;
+      --muted: #68707d;
+      --border: #e8e8ee;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Roboto, sans-serif;
+      background: #f5f5f7;
+      color: var(--ink);
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+    }
+
+    .banner {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1200;
+      min-height: 54px;
+      background: var(--red);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    }
+
+    .banner.safe {
+      background: var(--green);
+    }
+
+    .banner .dot {
+      width: 10px;
+      height: 10px;
+      flex: 0 0 10px;
+      border-radius: 50%;
+      background: #fff;
+      animation: pulse 1.2s infinite;
+    }
+
+    .banner.safe .dot {
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.3;
+      }
+    }
+
+    .banner strong {
+      font-weight: 800;
+    }
+
+    .loading {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      display: grid;
+      place-items: center;
+      color: #666;
+      pointer-events: none;
+    }
+
+    .guardian-panel {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 66px;
+      z-index: 1200;
+      max-width: 520px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .guardian-panel h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+    }
+
+    .guardian-panel p {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .name-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .name-row input {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid #d7d9df;
+      border-radius: 12px;
+      padding: 11px 12px;
+      font: inherit;
+      outline: none;
+      background: #fff;
+      color: #111;
+    }
+
+    .name-row input:focus {
+      border-color: #777;
+      box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.05);
+    }
+
+    .response-grid {
+      display: grid;
+      gap: 8px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .response-button {
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 8px;
+      min-height: 58px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .response-button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .response-button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #btn-way {
+      background: var(--green);
+    }
+
+    #btn-police {
+      background: var(--red);
+    }
+
+    #btn-cant {
+      background: #545b66;
+    }
+
+    .ack-status {
+      display: none;
+      margin-top: 12px;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .ack-status.show {
+      display: block;
+    }
+
+    .ack-status.ok {
+      background: #e8f5e9;
+      color: #1b5e20;
+    }
+
+    .ack-status.error {
+      background: #ffebee;
+      color: #b71c1c;
+    }
+
+    .last-response {
+      display: none;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .last-response.show {
+      display: block;
+    }
+
+    .meta {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 1200;
+      min-height: 54px;
+      background: var(--surface);
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .meta a {
+      color: var(--red);
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 480px) {
+      .response-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .response-button {
+        min-height: 46px;
+      }
+
+      .guardian-panel {
+        max-height: 48vh;
+        overflow-y: auto;
+      }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #15151e;
+        --ink: #f4f4f7;
+        --muted: #a7abb5;
+        --border: #2e303b;
+      }
+
+      body {
+        background: #0f0f15;
+        color: var(--ink);
+      }
+
+      .guardian-panel {
+        background: rgba(20, 20, 29, 0.97);
+      }
+
+      .name-row input {
+        background: #1f2029;
+        border-color: #373945;
+        color: #fff;
+      }
+
+      .ack-status.ok {
+        background: #16351b;
+        color: #b9efc0;
+      }
+
+      .ack-status.error {
+        background: #45181b;
+        color: #ffc4c7;
+      }
+
+      .meta {
+        background: #14141f;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="banner" id="banner">
+    <span class="dot"></span>
+    <span id="banner-text"><strong>Loading…</strong></span>
+  </div>
+
+  <div id="map"></div>
+  <div class="loading" id="loading">Connecting to live location…</div>
+
+  <section class="guardian-panel" id="guardian-panel">
+    <h2>Respond to this SOS</h2>
+    <p>
+      Your response is sent back to the Suraksha user in real time.
+    </p>
+
+    <div class="name-row">
+      <input
+        id="guardian-name"
+        type="text"
+        maxlength="60"
+        autocomplete="name"
+        placeholder="Your name"
+        aria-label="Guardian name"
+      />
+    </div>
+
+    <div class="response-grid">
+      <button class="response-button" id="btn-way" data-response="onMyWay">
+        ✓ On my way
+      </button>
+
+      <button
+        class="response-button"
+        id="btn-police"
+        data-response="callingPolice"
+      >
+        ☎ Calling police
+      </button>
+
+      <button
+        class="response-button"
+        id="btn-cant"
+        data-response="cantHelp"
+      >
+        ✕ Can't help right now
+      </button>
+    </div>
+
+    <div class="ack-status" id="ack-status"></div>
+    <div class="last-response" id="last-response"></div>
+  </section>
+
+  <div class="meta">
+    <span id="updated">—</span>
+    <a id="gmaps" href="#" target="_blank" rel="noopener">
+      Open in Google Maps ↗
+    </a>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-app.js";
+
+    import {
+      getFirestore,
+      doc,
+      collection,
+      addDoc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
+
+    /*
+      IMPORTANT:
+      Replace these REPLACE_ME values with the Web app configuration
+      from Firebase Console -> Project settings -> Your apps -> Web app.
+
+      Do NOT put a service-account private key here.
+    */
+    const firebaseConfig = {
+      apiKey: "AIzaSyDhPh6IsYc4DqRvcX4MnF2m6btX2SNNCl4",
+      authDomain: "suraksha-4a1cc.firebaseapp.com",
+      projectId: "suraksha-4a1cc",
+      storageBucket: "suraksha-4a1cc.firebasestorage.app",
+      messagingSenderId: "107475088370",
+      appId: "1:107475088370:web:94ca8d4b89e54c7062316b"
+};
+
+
+    // Supports:
+    //   https://your-site/e/EVENT_ID
+    // and:
+    //   https://your-site/?e=EVENT_ID
+    const eventId =
+      (location.pathname.match(/\/e\/([^/]+)/) || [])[1] ||
+      new URLSearchParams(location.search).get("e");
+
+    const bannerText = document.getElementById("banner-text");
+    const banner = document.getElementById("banner");
+    const loading = document.getElementById("loading");
+    const updatedEl = document.getElementById("updated");
+    const gmaps = document.getElementById("gmaps");
+
+    const guardianPanel = document.getElementById("guardian-panel");
+    const guardianNameInput = document.getElementById("guardian-name");
+    const ackStatus = document.getElementById("ack-status");
+    const lastResponse = document.getElementById("last-response");
+    const responseButtons = [...document.querySelectorAll(".response-button")];
+
+    const responseLabels = {
+      onMyWay: "On my way",
+      callingPolice: "Calling police",
+      cantHelp: "Can't help right now"
+    };
+
+    const savedGuardianName =
+      localStorage.getItem("surakshaGuardianName") || "";
+    guardianNameInput.value = savedGuardianName;
+
+    let db = null;
+    let eventActive = false;
+    let submitting = false;
+
+    function setButtonsEnabled(enabled) {
+      responseButtons.forEach((button) => {
+        button.disabled = !enabled || submitting;
+      });
+    }
+
+    function showAckStatus(message, kind = "ok") {
+      ackStatus.textContent = message;
+      ackStatus.className = `ack-status show ${kind}`;
+    }
+
+    function showLastAck(ack) {
+      if (!ack || !ack.response) {
+        lastResponse.classList.remove("show");
+        return;
+      }
+
+      const who = ack.guardianName || "A guardian";
+      const label = responseLabels[ack.response] || ack.response;
+      lastResponse.textContent = `Latest response: ${who} — ${label}`;
+      lastResponse.classList.add("show");
+    }
+
+    async function sendGuardianResponse(response) {
+      if (!db || !eventId || !eventActive || submitting) {
+        return;
+      }
+
+      const guardianName = guardianNameInput.value.trim();
+
+      if (!guardianName) {
+        showAckStatus("Please enter your name first.", "error");
+        guardianNameInput.focus();
+        return;
+      }
+
+      if (guardianName.length > 60) {
+        showAckStatus("Guardian name is too long.", "error");
+        return;
+      }
+
+      localStorage.setItem("surakshaGuardianName", guardianName);
+
+      const ack = {
+        guardianName,
+        response,
+
+        /*
+          The Flutter Ack.fromMap() currently expects `at` to be an ISO string,
+          so keep this as an ISO timestamp rather than a Firestore Timestamp.
+        */
+        at: new Date().toISOString()
+      };
+
+      try {
+        submitting = true;
+        setButtonsEnabled(false);
+        showAckStatus("Sending response…", "ok");
+
+        // This is the exact subcollection watched by SosController.watchAcks().
+        await addDoc(
+          collection(db, "sosEvents", eventId, "acks"),
+          ack
+        );
+
+        /*
+          Keep the guardian/public tracking document aware of the latest
+          response too. This mirrors FirestoreAlertGateway.acknowledge().
+        */
+        await setDoc(
+          doc(db, "publicTracks", eventId),
+          { lastAck: ack },
+          { merge: true }
+        );
+
+        showLastAck(ack);
+        showAckStatus(
+          `Sent: ${responseLabels[response] || response}`,
+          "ok"
+        );
+      } catch (error) {
+        console.error("Guardian acknowledgement failed:", error);
+
+        showAckStatus(
+          "Could not send your response. Check the connection or Firestore permissions.",
+          "error"
+        );
+      } finally {
+        submitting = false;
+        setButtonsEnabled(eventActive);
+      }
+    }
+
+    responseButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        sendGuardianResponse(button.dataset.response);
+      });
+    });
+
+    if (!eventId) {
+      bannerText.innerHTML = "<strong>Invalid link</strong>";
+      loading.textContent = "This tracking link is missing an event id.";
+      setButtonsEnabled(false);
+    } else {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+
+      const map = L.map("map", {
+        zoomControl: true
+      }).setView([20.5937, 78.9629], 4);
+
+      L.tileLayer(
+        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+          maxZoom: 19,
+          attribution: "© OpenStreetMap"
+        }
+      ).addTo(map);
+
+      let marker = null;
+      let first = true;
+
+      setButtonsEnabled(false);
+
+      onSnapshot(
+        doc(db, "publicTracks", eventId),
+        (snap) => {
+          loading.style.display = "none";
+
+          if (!snap.exists()) {
+            eventActive = false;
+            setButtonsEnabled(false);
+
+            bannerText.innerHTML =
+              "<strong>Not found</strong> — link may have expired.";
+
+            guardianPanel.style.display = "none";
+            return;
+          }
+
+          const d = snap.data();
+
+          const name = d.userName || "Someone";
+          eventActive = d.status !== "resolved" && d.status !== "cancelled";
+          const isSos = (d.kind || "sos") === "sos";
+
+          banner.classList.toggle("safe", !eventActive);
+
+          if (eventActive) {
+            bannerText.innerHTML = isSos
+              ? `<strong>${name}</strong> needs help — live location`
+              : `<strong>${name}</strong> is sharing their live location`;
+          } else {
+            bannerText.innerHTML = isSos
+              ? `<strong>${name}</strong> marked themselves safe`
+              : `<strong>${name}</strong> stopped sharing`;
+          }
+
+          setButtonsEnabled(eventActive);
+
+          if (!eventActive) {
+            showAckStatus(
+              "This SOS is resolved. Responses are now disabled.",
+              "ok"
+            );
+          }
+
+          showLastAck(d.lastAck);
+
+          if (d.lat != null && d.lng != null) {
+            const pos = [d.lat, d.lng];
+
+            if (!marker) {
+              marker = L.marker(pos).addTo(map);
+            } else {
+              marker.setLatLng(pos);
+            }
+
+            if (first) {
+              map.setView(pos, 16);
+              first = false;
+            }
+
+            gmaps.href =
+              `https://maps.google.com/?q=${d.lat},${d.lng}`;
+          }
+
+          if (d.updatedAt?.toDate) {
+            updatedEl.textContent =
+              "Updated " +
+              d.updatedAt.toDate().toLocaleTimeString();
+          }
+        },
+        (error) => {
+          loading.style.display = "none";
+          eventActive = false;
+          setButtonsEnabled(false);
+
+          bannerText.innerHTML =
+            "<strong>Connection error</strong>";
+
+          showAckStatus(
+            "Could not connect to the live SOS.",
+            "error"
+          );
+
+          console.error(error);
+        }
+      );
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+# ============================================================
+# Suraksha - Flutter / Firebase
+# ============================================================
+
+# Flutter / Dart generated files
+.dart_tool/
+.packages
+build/
+.pub-cache/
+.pub/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Keep pubspec.lock for reproducible application builds
+# pubspec.lock is intentionally NOT ignored
+
+
+# ============================================================
+# IDE / Editor
+# ============================================================
+
+.idea/
+.vscode/
+*.iml
+
+
+# ============================================================
+# Android generated/local files
+# ============================================================
+
+android/.gradle/
+android/local.properties
+
+# Android signing secrets
+android/key.properties
+**/*.keystore
+**/*.keystore.*
+**/*.jks
+
+
+# ============================================================
+# iOS generated/local files
+# ============================================================
+
+ios/Flutter/Generated.xcconfig
+ios/Flutter/ephemeral/
+ios/Runner/GeneratedPluginRegistrant.h
+ios/Runner/GeneratedPluginRegistrant.m
+
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/flutter_export_environment.sh
+**/*.xcworkspace/xcuserdata/
+
+
+# ============================================================
+# Firebase local/generated files
+# ============================================================
+
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+
+# Firebase client configuration
+# Keep these private from this public portfolio repository.
+google-services.json
+GoogleService-Info.plist
+lib/firebase_options.dart
+
+
+# ============================================================
+# Environment variables / secrets
+# ============================================================
+
+.env
+.env.*
+!.env.example
+
+# Cloud Functions dependencies
+functions/node_modules/
+
+# Service account credentials / private keys
+*service-account*.json
+*serviceAccount*.json
+**/service-account*.json
+**/serviceAccount*.json
+
+*.pem
+*.p12
+*.pfx
+
+
+# ============================================================
+# Backups
+# ============================================================
+
+android_backup/
+*.bak
+*.backup
+
+
+# ============================================================
+# Operating system files
+# ============================================================
+
+.DS_Store
+Thumbs.db
+desktop.ini
