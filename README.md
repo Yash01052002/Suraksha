@@ -1,146 +1,608 @@
-# Suraksha — Women's Safety App
+# 🛡️ Suraksha — Real-Time Women's Safety Platform
 
-Cross-platform (Android + iOS) safety app built with **Flutter**. Core features:
-**shake-to-alert SOS**, **live location sharing**, and **trusted-contact alerts**.
+Suraksha is a full-stack, real-time women's safety platform built with **Flutter and Firebase**.
 
-> This directory contains the app source and platform config through **Phases
-> 0–4 and the code deliverables of Phase 5** of the
-> [master plan](../MASTER_PLAN.md). It is designed to be built with the Flutter
-> SDK (not yet installed in this environment). Remaining Phase 5 work is
-> process/testing/ops — tracked in [`../docs/LAUNCH_CHECKLIST.md`](../docs/LAUNCH_CHECKLIST.md).
+It is designed to help a user quickly trigger an emergency SOS, share their live location with trusted contacts, receive guardian responses in real time, and automatically stop the emergency session once the user marks themselves safe.
 
-## What's implemented so far
+The project combines a **Flutter mobile application**, **Firebase backend**, **Cloud Firestore**, **Cloud Functions**, and a **web-based guardian tracking interface** into one end-to-end safety system.
 
-| Area | File | Status |
-|------|------|--------|
-| Shake detection (tunable, false-positive resistant) | `lib/features/sos/shake_detector.dart` | ✅ core logic |
-| SOS orchestration (countdown, silent mode, SMS fallback, live share) | `lib/features/sos/sos_service.dart` | ✅ core logic |
-| Location service (one-shot fix + live stream) | `lib/core/services/location_service.dart` | ✅ |
-| SOS button + home UI (idle / countdown / active) | `lib/features/home/`, `lib/features/sos/sos_button.dart` | ✅ |
-| Data models (user, contact, SOS event) | `lib/core/models/` | ✅ |
-| Theme / design system | `lib/core/theme/app_theme.dart` | ✅ |
-| **Phone-OTP auth + profile** | `lib/core/services/auth_service.dart`, `lib/features/auth/` | ✅ Phase 1 |
-| **Auth gate (login ↔ app routing)** | `lib/features/auth/auth_gate.dart` | ✅ Phase 1 |
-| **Contacts repository (Firestore CRUD + reorder)** | `lib/core/repositories/contacts_repository.dart` | ✅ Phase 1 |
-| **Contacts UI (phonebook pick, manual add, priority reorder)** | `lib/features/contacts/contacts_screen.dart` | ✅ Phase 1 |
-| **Firestore alert gateway** (writes event → triggers fan-out) | `lib/core/services/firestore_alert_gateway.dart` | ✅ Phase 1 |
-| **Cloud Function: FCM push + Twilio SMS fan-out** | `functions/index.js` | ✅ Phase 1 |
-| **Guardian web live-track page** (no login, Leaflet map, realtime) | `web_track/index.html` | ✅ Phase 1 |
-| **Guardian push handling** (tap SOS → open live map) | `lib/core/services/push_service.dart` | ✅ Phase 1 |
-| **Firestore security rules** | `firestore.rules` | ✅ Phase 1 |
-| **Background foreground-service** (location + shake, screen locked) | `lib/core/services/background_service.dart` | ✅ Phase 2 |
-| **Proactive live-share** (duration picker, auto-expiry, battery-aware) | `lib/features/live/`, `lib/core/repositories/live_share_repository.dart` | ✅ Phase 2 |
-| **In-app guardian live map** (Google Maps) | `lib/features/live/guardian_map_screen.dart` | ✅ Phase 2 |
-| **Shake sensitivity calibration** (live test meter, persisted) | `lib/features/settings/shake_settings_screen.dart` | ✅ Phase 3 |
-| **SOS settings** (threshold, shakes, countdown, stealth) | `lib/core/models/sos_settings.dart`, `lib/core/services/settings_service.dart` | ✅ Phase 3 |
-| **Trigger fallbacks** (Quick Action + `suraksha://sos` deep link) | `lib/core/services/quick_trigger_service.dart` | ✅ Phase 3 |
-| **Media evidence** (audio/photo → Firebase Storage) | `lib/core/services/media_service.dart` | ✅ Phase 4 |
-| **Siren + flashlight strobe** (opt-in) | `lib/core/services/alarm_service.dart` | ✅ Phase 4 |
-| **Guardian acknowledgment** ("on my way" / "call police") | `lib/features/live/guardian_map_screen.dart`, `lib/core/models/ack.dart` | ✅ Phase 4 |
-| **Escalation ladder** (unanswered SOS → next tier) | `functions/index.js` (`escalateUnacknowledged`) | ✅ Phase 4 |
-| **Ack notification back to the user** | `functions/index.js` (`onAckCreated`) | ✅ Phase 4 |
-| **Storage security rules** | `storage.rules` | ✅ Phase 4 |
-| **Expiring track links** (leaked-URL hardening) | `firestore.rules`, gateways | ✅ Phase 5 |
-| **Locale-aware emergency numbers** | `lib/core/services/emergency_numbers.dart` | ✅ Phase 5 |
-| **Account & data deletion + retention** | `lib/core/services/account_service.dart`, `functions/index.js` | ✅ Phase 5 |
-| **Privacy & data-controls screen** | `lib/features/privacy/privacy_screen.dart` | ✅ Phase 5 |
-| **Localization scaffolding** (en + hi) | `l10n.yaml`, `lib/l10n/*.arb` | ✅ Phase 5 |
-| **Accessibility on SOS button** | `lib/features/sos/sos_button.dart` | ✅ Phase 5 |
-| **Journey monitoring** (ETA timer → auto-SOS if overdue) | `lib/features/journey/` | ✅ Phase 6 |
-| **Android App Shortcut / Assistant** (long-press → Send SOS) | `android/.../res/xml/shortcuts.xml` | ✅ Phase 6 |
-| **Community safety map** (pseudonymous area reports, radius query) | `lib/features/community/`, `lib/core/repositories/safety_report_repository.dart` | ✅ Phase 6 |
-| **Home-screen / lock-screen SOS widget** (Android + iOS) | `android/.../SosWidgetProvider.kt`, `ios/SosWidget/SosWidget.swift` | ✅ Phase 6 (native) |
-| **Android Quick Settings SOS tile** | `android/.../SosTileService.kt` | ✅ Phase 6 (native) |
-| **Wear OS companion** (wrist SOS → phone via message + deep link) | `wear/`, `android/.../SosWearListenerService.kt` | ✅ Phase 6 (native) |
-| **Apple Watch companion** (wrist SOS → phone via WatchConnectivity) | `ios/SurakshaWatch/`, `ios/Runner/PhoneSessionDelegate.swift` | ✅ Phase 6 (native) |
-| **Voice wake-word trigger** (on-device, opt-in, consent-gated) | `lib/core/services/voice_trigger_service.dart` | ✅ Phase 6 |
-| Android permissions + foreground service | `android/app/src/main/AndroidManifest.xml` | ✅ |
-| iOS permissions + background modes | `ios/Runner/Info.plist` | ✅ |
-| Dev gateway (console, backendless demo) | `lib/core/services/console_alert_gateway.dart` | ✅ fallback |
+---
 
-## Not yet done (next steps)
+## 🌐 Live Website
 
-- **Phases 0–4 done; Phase 5 code done.** Remaining Phase 5 work is process/
-  testing/ops — see [`../docs/LAUNCH_CHECKLIST.md`](../docs/LAUNCH_CHECKLIST.md).
-- **End-to-end encryption** of location/media is still a design task (not built).
-- **Firebase-in-isolate writes** (Phase 2 hardening): the background isolate
-  forwards `position`/`shake` to the UI isolate, which stays alive under the
-  foreground service. For writes while the app is *fully killed*, initialize
-  Firebase inside `onStart` and write directly. Stub is in place.
-- **Localization:** run `flutter run` once to generate `AppLocalizations`, then
-  add `AppLocalizations.delegate` and migrate hardcoded strings to `.arb` keys.
-- The **siren** needs a bundled `assets/siren.mp3` (see `assets/README.md`);
-  Google Maps needs an API key (Android + iOS).
-- **Phase 6 is code-complete.** Journey monitoring, community safety map,
-  home-screen/lock-screen SOS widgets (Android + iOS), the Android Quick
-  Settings tile, the Wear OS + Apple Watch companions, and the on-device
-  voice wake-word trigger are all done. Remaining work is operational —
-  see [`../docs/LAUNCH_CHECKLIST.md`](../docs/LAUNCH_CHECKLIST.md) — plus the
-  per-feature setup keys/assets (Maps, Picovoice, siren, `.ppn`).
-- **Community map scaling:** the `nearby` query bounds by latitude and filters
-  distance client-side (fine for a viewport radius). Move to geohash querying
-  and add server-side moderation/rate-limiting before large-scale rollout.
+Guardian tracking interface:
 
-## iOS trigger fallbacks (Phase 3)
+**https://suraksha-4a1cc.web.app/**
 
-Because iOS can't reliably run shake detection when the app is force-quit, the
-app exposes `suraksha://sos`. Users bind it once via the **Shortcuts** app
-("Open URL" → `suraksha://sos`) and assign that Shortcut to the **Action Button**
-(iPhone 15 Pro+), **Back Tap** (Settings → Accessibility → Touch), a
-**lock-screen / Control Center widget**, or **"Hey Siri, send SOS"**. The
-home-screen long-press **Quick Action** works on both platforms.
+> A specific emergency tracking session uses a unique event ID generated when an SOS is triggered.
 
-## Backend setup (Firebase)
+---
 
-```bash
-# One-time, from app/
-npm i -g firebase-tools
-firebase login
-flutterfire configure          # generates lib/firebase_options.dart + platform config
-cd functions && npm install && cd ..
+## 🚨 How Suraksha Works
 
-# Twilio (SMS fallback) config
-firebase functions:config:set \
-  twilio.sid=ACxxxx twilio.token=xxxx twilio.from="+1..." \
-  app.trackbase="https://track.yourdomain.app"
-
-firebase deploy --only functions,firestore:rules,hosting
+```text
+User triggers SOS
+        │
+        ▼
+Flutter Mobile App
+        │
+        ├── Gets current GPS location
+        ├── Starts live location tracking
+        └── Creates SOS event
+        │
+        ▼
+Cloud Firestore
+        │
+        ├── sosEvents
+        ├── publicTracks
+        └── acknowledgements
+        │
+        ▼
+Guardian Tracking Website
+        │
+        ├── Shows live map
+        ├── Updates location in real time
+        └── Allows guardian response
+        │
+        ▼
+Guardian Response
+        │
+        ├── I'm on my way
+        ├── Calling police
+        └── Can't help right now
+        │
+        ▼
+Response synchronizes back through Firebase
+        │
+        ▼
+User marks "I'm safe now"
+        │
+        ▼
+Emergency resolved
 ```
 
-Then set `app.trackbase` to your Hosting URL and paste your **web** Firebase
-config into `web_track/index.html` (the `firebaseConfig` placeholders) so the
-guardian track page can read live location. The link format is
-`https://<trackbase>/e/<eventId>`.
+---
 
-Without this config the app runs in **dev mode** (console gateway) so the
-SOS / shake / live-share UI still works on a device with no backend.
+# ✨ Key Features
 
-## Build & run (requires Flutter SDK ≥ 3.19)
+## 🚨 Emergency SOS
+
+Users can trigger an emergency using the large SOS button.
+
+The SOS system:
+
+- creates an emergency event
+- captures the user's location
+- starts live tracking
+- notifies configured trusted contacts
+- creates a guardian tracking session
+- keeps the emergency active until it is resolved
+
+---
+
+## 📍 Real-Time Location Tracking
+
+During an emergency, Suraksha continuously updates the user's location.
+
+Location data is synchronized through:
+
+```text
+Flutter
+   ↓
+Firestore
+   ↓
+publicTracks
+   ↓
+Guardian Web Interface
+```
+
+The guardian map updates automatically without requiring the page to be refreshed.
+
+---
+
+## 🌐 Guardian Web Tracking
+
+Guardians don't need the mobile app to follow an emergency.
+
+A browser-based tracking interface displays:
+
+- live user location
+- interactive map
+- SOS status
+- guardian response controls
+- latest response
+- emergency resolution state
+
+The map uses a public tracking projection rather than exposing the complete private SOS document.
+
+---
+
+## 🤝 Guardian Responses
+
+A guardian can respond directly from the tracking page.
+
+Available responses include:
+
+```text
+✓ I'm on my way
+☎ Calling police
+✕ Can't help right now
+```
+
+Responses are synchronized through Firebase so the emergency workflow can react in real time.
+
+---
+
+## 👥 Trusted Contacts
+
+Users can configure trusted contacts who should receive emergency alerts.
+
+Contacts can be:
+
+- selected from the phone's contact list
+- entered manually
+- removed
+- reordered by priority
+
+Contacts are stored under the authenticated user's Firestore profile.
+
+---
+
+## 📳 Shake-to-Alert
+
+Suraksha includes configurable shake detection.
+
+Users can customize:
+
+- shake sensitivity
+- number of shakes required
+- SOS countdown duration
+- stealth behavior
+
+This provides another way to trigger an emergency when interacting with the screen may be difficult.
+
+---
+
+## 🕵️ Stealth Mode
+
+Stealth mode allows an emergency to be triggered with minimal visible interaction.
+
+This is intended for situations where displaying an obvious emergency interface may be undesirable.
+
+---
+
+## 🗺️ Live Location Sharing
+
+Suraksha also supports proactive location sharing without declaring an emergency.
+
+For example:
+
+> "Share my location until I reach home."
+
+Available durations include:
+
+- 15 minutes
+- 1 hour
+- 8 hours
+- until manually stopped
+
+---
+
+## 🚶 Journey Monitoring
+
+Users can start a monitored journey with an expected arrival time.
+
+If the journey is not completed within the configured time, the system can initiate the emergency workflow.
+
+---
+
+## 🗺️ Community Safety Map
+
+The application contains a community safety reporting system where users can report areas as:
+
+- safe
+- caution / unsafe
+
+Reports are displayed geographically on the map.
+
+---
+
+## 🔊 Emergency Siren & Flashlight
+
+Optional emergency behavior includes:
+
+- audible siren
+- flashlight strobe
+
+These features can help attract attention during an emergency.
+
+---
+
+## 🎙️ Voice Trigger Architecture
+
+Suraksha includes support for an opt-in voice-trigger workflow.
+
+The feature is consent-gated and designed around on-device trigger detection.
+
+---
+
+## ⌚ Wearable & Quick Trigger Support
+
+The project also contains implementations for:
+
+- Android home-screen SOS widget
+- Android Quick Settings SOS tile
+- Android App Shortcut
+- Wear OS companion
+- iOS SOS widget
+- Apple Watch companion architecture
+- deep-link emergency trigger
+
+---
+
+# 🧰 Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Mobile Application | Flutter |
+| Language | Dart |
+| Android Native Integration | Kotlin |
+| iOS Native Integration | Swift |
+| Authentication | Firebase Authentication |
+| Database | Cloud Firestore |
+| Backend Automation | Firebase Cloud Functions |
+| Notifications | Firebase Cloud Messaging |
+| Media Storage | Firebase Storage |
+| Location | Geolocator |
+| Native Map | Google Maps |
+| Guardian Web Map | Leaflet |
+| Web Hosting | Firebase Hosting |
+| Sensors | sensors_plus |
+| Contacts | flutter_contacts |
+| Background Processing | flutter_background_service |
+
+---
+
+# 🏗️ System Architecture
+
+```text
+┌──────────────────────────┐
+│     Suraksha Flutter     │
+│       Mobile App         │
+└────────────┬─────────────┘
+             │
+             │ SOS / Location
+             ▼
+┌──────────────────────────┐
+│      Firebase Auth       │
+│      Cloud Firestore     │
+│      Cloud Functions     │
+│      Cloud Messaging     │
+│      Firebase Storage    │
+└────────────┬─────────────┘
+             │
+             │ publicTracks
+             ▼
+┌──────────────────────────┐
+│   Guardian Web Tracker   │
+│                          │
+│  Live Map + SOS Status   │
+│  Guardian Responses      │
+└────────────┬─────────────┘
+             │
+             │ Acknowledgement
+             ▼
+┌──────────────────────────┐
+│      Cloud Firestore     │
+└────────────┬─────────────┘
+             │
+             ▼
+┌──────────────────────────┐
+│    Suraksha Mobile App   │
+│  Receives updated state  │
+└──────────────────────────┘
+```
+
+---
+
+# 🔥 Firestore Architecture
+
+Important collections include:
+
+```text
+users/
+    {userId}/
+        contacts/
+
+sosEvents/
+    {eventId}/
+        track/
+        acks/
+        media/
+
+publicTracks/
+    {eventId}
+
+liveSessions/
+```
+
+### Private vs Public Tracking Data
+
+The complete SOS event remains in the private emergency collection.
+
+The guardian website reads a restricted projection:
+
+```text
+publicTracks/{eventId}
+```
+
+This exposes only information necessary for the live tracking experience.
+
+---
+
+# 🔐 Security & Privacy
+
+Suraksha uses Firestore Security Rules to restrict access to application data.
+
+Security considerations include:
+
+- authenticated user data access
+- ownership-based Firestore rules
+- restricted public tracking documents
+- expiring tracking sessions
+- separate private SOS data
+- Firebase Authentication
+- account/data deletion support
+- configurable evidence collection
+- user consent for microphone-based functionality
+
+> This project is a safety technology demonstration and should undergo additional security, privacy, reliability and emergency-services review before production deployment.
+
+---
+
+# 📁 Project Structure
+
+```text
+Suraksha/
+│
+├── android/
+│   └── Android platform integration
+│
+├── assets/
+│   └── Application assets and siren audio
+│
+├── functions/
+│   └── Firebase Cloud Functions
+│
+├── ios/
+│   └── iOS and Apple Watch integration
+│
+├── lib/
+│   ├── core/
+│   │   ├── models/
+│   │   ├── repositories/
+│   │   ├── services/
+│   │   └── theme/
+│   │
+│   ├── features/
+│   │   ├── auth/
+│   │   ├── community/
+│   │   ├── contacts/
+│   │   ├── home/
+│   │   ├── journey/
+│   │   ├── live/
+│   │   ├── privacy/
+│   │   ├── settings/
+│   │   └── sos/
+│   │
+│   └── main.dart
+│
+├── test/
+│   └── Flutter tests
+│
+├── wear/
+│   └── Wear OS companion
+│
+├── web_track/
+│   └── Guardian live tracking website
+│
+├── firestore.rules
+├── storage.rules
+├── firebase.json
+└── pubspec.yaml
+```
+
+---
+
+# 🧪 Testing
+
+The project contains automated tests for several components including:
+
+```text
+test/community_test.dart
+test/journey_controller_test.dart
+test/shake_detector_test.dart
+test/widget_test.dart
+```
+
+Run:
 
 ```bash
-# 1. Install Flutter: https://docs.flutter.dev/get-started/install
-# 2. From this app/ directory, generate the full platform shells:
-flutter create .            # fills in android/ + ios/ Gradle/Xcode scaffolding
-                            # (keep the AndroidManifest.xml and Info.plist here)
-flutter pub get
-
-# 3. Run on a connected device / emulator
-flutter run
-
-# 4. Tests
+flutter analyze
 flutter test
 ```
 
-> After `flutter create .`, re-apply the permission blocks from the committed
-> `AndroidManifest.xml` and `Info.plist` if the generator overwrites them.
+The Android application has also been built as a release APK.
 
-## Architecture
+```bash
+flutter build apk --release
+```
 
-Trigger logic (shake / button / hardware) is decoupled from delivery via the
-`AlertGateway` interface, so the transport (Firebase, custom API, pure SMS) can
-be swapped without touching the SOS flow. State is exposed through
-`SosController` (a `ChangeNotifier`) consumed by the UI with `provider`.
+Generated APK:
 
-See [`../MASTER_PLAN.md`](../MASTER_PLAN.md) for the full phased roadmap, or open
-[`../docs/console.html`](../docs/console.html) for a visual build console of all
-seven phases and their status.
+```text
+build/app/outputs/flutter-apk/app-release.apk
+```
+
+---
+
+# 📱 Run the Application
+
+## Requirements
+
+Install:
+
+- Flutter SDK
+- Android Studio / Android SDK
+- Firebase CLI
+- Node.js
+- compatible Android device or emulator
+
+Check the Flutter environment:
+
+```bash
+flutter doctor
+```
+
+Install dependencies:
+
+```bash
+flutter pub get
+```
+
+Configure Firebase for your own project:
+
+```bash
+flutterfire configure
+```
+
+Run the application:
+
+```bash
+flutter run
+```
+
+---
+
+# 🔥 Firebase Deployment
+
+Install Firebase CLI:
+
+```bash
+npm install -g firebase-tools
+```
+
+Login:
+
+```bash
+firebase login
+```
+
+Deploy Firestore rules:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+Deploy Cloud Functions:
+
+```bash
+firebase deploy --only functions
+```
+
+Deploy the guardian tracking website:
+
+```bash
+firebase deploy --only hosting
+```
+
+---
+
+# 📦 Release Build
+
+Create the Android release APK:
+
+```bash
+flutter build apk --release
+```
+
+Install it on a connected Android phone:
+
+```bash
+flutter install --release
+```
+
+---
+
+# 🧭 Emergency Lifecycle
+
+An SOS follows a defined lifecycle:
+
+```text
+IDLE
+  ↓
+SOS TRIGGERED
+  ↓
+COUNTDOWN
+  ↓
+EMERGENCY ACTIVE
+  ↓
+LIVE LOCATION STREAMING
+  ↓
+GUARDIAN RESPONSE
+  ↓
+USER SAFE
+  ↓
+RESOLVED
+```
+
+The resolved state is synchronized to the guardian tracking interface so guardians no longer see the emergency as active.
+
+---
+
+# 🚀 Future Improvements
+
+Potential production improvements include:
+
+- end-to-end encryption for sensitive location/media
+- stronger abuse prevention and rate limiting
+- production SMS provider configuration
+- emergency service integrations where legally supported
+- improved offline emergency behavior
+- geohash-based community map scaling
+- moderation system for community reports
+- comprehensive device compatibility testing
+- Play Store / App Store production release pipeline
+- crash monitoring and production analytics
+
+---
+
+# ⚠️ Disclaimer
+
+Suraksha is an engineering and portfolio project demonstrating mobile safety technologies.
+
+It is **not a replacement for police, medical services, emergency numbers, or professional emergency-response systems**.
+
+Production deployment would require additional security auditing, reliability testing, privacy review, legal compliance, and emergency-service integration.
+
+---
+
+# 👨‍💻 Author
+
+**Yash Gaidhane**
+
+Full Stack Developer
+
+GitHub: **Yash01052002**
+
+Project Repository: **Yash01052002/Suraksha**
+
+---
+
+## ⭐ Project Goal
+
+The goal of Suraksha is to demonstrate how modern mobile, cloud, location and real-time web technologies can work together to build a practical personal-safety platform.
+
+The project demonstrates an end-to-end workflow rather than only a UI prototype:
+
+**SOS → GPS → Firebase → Live Guardian Map → Guardian Response → User → Resolution**
