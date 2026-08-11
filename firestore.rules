@@ -1,81 +1,150 @@
 rules_version = '2';
 
-// Security model: a user owns their profile and contacts. SOS events are
-// created by their author; guardians read an event only via the web track
-// link path (handled server-side / with a share token), not broad reads.
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // =========================================================
+    // USERS + TRUSTED CONTACTS
+    // =========================================================
+
     match /users/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow read: if request.auth != null &&
+                  request.auth.uid == uid;
+
+      allow write: if request.auth != null &&
+                   request.auth.uid == uid;
 
       match /contacts/{contactId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if request.auth != null &&
+                           request.auth.uid == uid;
       }
     }
+
+    // =========================================================
+    // SOS EVENTS
+    // =========================================================
 
     match /sosEvents/{eventId} {
-      // Author can create and update their own events.
-      allow create: if request.auth != null
-                    && request.resource.data.userId == request.auth.uid;
-      allow update, read: if request.auth != null
-                          && resource.data.userId == request.auth.uid;
 
-      // Private track points: author writes; guardians read the public
-      // projection below, not this subcollection.
+      // Author can create their own SOS.
+      allow create: if request.auth != null &&
+                    request.resource.data.userId ==
+                        request.auth.uid;
+
+      // Author can read/update their own SOS.
+      allow read, update: if request.auth != null &&
+                          resource.data.userId ==
+                              request.auth.uid;
+
+      // ---------------------------------------------------------
+      // Private SOS location track
+      // ---------------------------------------------------------
+
       match /track/{pointId} {
-        allow write: if request.auth != null
-                     && get(/databases/$(database)/documents/sosEvents/$(eventId))
-                          .data.userId == request.auth.uid;
+        allow write: if request.auth != null &&
+                     get(
+                       /databases/$(database)/documents/sosEvents/$(eventId)
+                     ).data.userId == request.auth.uid;
       }
 
-      // Media evidence: only the event author writes/reads here; guardians see
-      // media via the public track mirror.
+      // ---------------------------------------------------------
+      // SOS media evidence
+      // ---------------------------------------------------------
+
       match /media/{mediaId} {
-        allow read, write: if request.auth != null
-                           && get(/databases/$(database)/documents/sosEvents/$(eventId))
-                                .data.userId == request.auth.uid;
+        allow read, write: if request.auth != null &&
+                           get(
+                             /databases/$(database)/documents/sosEvents/$(eventId)
+                           ).data.userId == request.auth.uid;
       }
 
-      // Acknowledgments: any signed-in guardian may respond; the author and
-      // responders can read. (Phase 5: restrict reads to actual recipients.)
+      // ---------------------------------------------------------
+      // Guardian acknowledgements
+      // ---------------------------------------------------------
+
       match /acks/{ackId} {
-        allow create: if request.auth != null;
+
+        // Guardians opening the capability tracking URL may respond
+        // without signing into Firebase.
+        //
+        // The response is only accepted if a corresponding public
+        // tracking session exists for this SOS event.
+        allow create: if exists(
+          /databases/$(database)/documents/publicTracks/$(eventId)
+        );
+
+        // Signed-in Suraksha users may read acknowledgement records.
         allow read: if request.auth != null;
+
+        // Acknowledgements are immutable from the client.
+        allow update, delete: if false;
       }
     }
 
-    // Proactive live-share sessions — private to their owner. The guardian-
-    // visible data lives in publicTracks below.
+    // =========================================================
+    // PROACTIVE LIVE LOCATION SESSIONS
+    // =========================================================
+
     match /liveSessions/{sessionId} {
-      allow create: if request.auth != null
-                    && request.resource.data.userId == request.auth.uid;
-      allow read, update: if request.auth != null
-                          && resource.data.userId == request.auth.uid;
+
+      allow create: if request.auth != null &&
+                    request.resource.data.userId ==
+                        request.auth.uid;
+
+      allow read, update: if request.auth != null &&
+                          resource.data.userId ==
+                              request.auth.uid;
+
+      allow delete: if request.auth != null &&
+                    resource.data.userId ==
+                        request.auth.uid;
     }
 
-    // Community safety reports: any signed-in user can read the map and add
-    // their own pseudonymous report. Reports are immutable once created;
-    // moderation/removal happens server-side (admin). reporterId must be the
-    // author so abuse can be traced without exposing identity to other users.
+    // =========================================================
+    // COMMUNITY SAFETY REPORTS
+    // =========================================================
+
     match /safetyReports/{reportId} {
+
+      // Only signed-in Suraksha users can view community reports.
       allow read: if request.auth != null;
-      allow create: if request.auth != null
-                    && request.resource.data.reporterId == request.auth.uid;
+
+      // Users may create only reports attributed to themselves.
+      allow create: if request.auth != null &&
+                    request.resource.data.reporterId ==
+                        request.auth.uid;
+
+      // Reports are immutable from clients.
+      // Moderation/removal should happen server-side.
       allow update, delete: if false;
     }
 
-    // Public, capability-URL-scoped live track read by the guardian web page.
-    // The document id is the opaque event link; anyone holding it can read the
-    // minimal location projection — but only until it expires, so a leaked URL
-    // can't be replayed indefinitely. Writes come only from the event's author
-    // (client) or the Cloud Function (admin bypasses rules).
+    // =========================================================
+    // PUBLIC GUARDIAN LIVE TRACK
+    // =========================================================
+
     match /publicTracks/{eventId} {
-      allow read: if !('expiresAt' in resource.data)
-                  || resource.data.expiresAt == null
-                  || request.time < resource.data.expiresAt;
+
+      // Anyone holding the opaque tracking URL may read the minimal
+      // public location projection while the link is still valid.
+      allow read: if
+          !('expiresAt' in resource.data) ||
+          resource.data.expiresAt == null ||
+          request.time < resource.data.expiresAt;
+
+      // Signed-in Suraksha clients may create/update their projection.
+      // Cloud Functions using Admin SDK bypass these rules.
       allow create, update: if request.auth != null;
+
+      allow delete: if request.auth != null;
+    }
+
+    // =========================================================
+    // DENY EVERYTHING ELSE
+    // =========================================================
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

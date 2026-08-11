@@ -267,6 +267,7 @@ class SosController extends ChangeNotifier {
       await _smsFallback(
         contacts,
         pos,
+        eventId,
       );
     } catch (e) {
       debugPrint(
@@ -394,6 +395,7 @@ class SosController extends ChangeNotifier {
   Future<void> _smsFallback(
     List<TrustedContact> contacts,
     Position? pos,
+    String eventId,
   ) async {
     if (contacts.isEmpty) {
       debugPrint(
@@ -425,12 +427,17 @@ class SosController extends ChangeNotifier {
     }
 
     final mapLink = pos != null
-        ? 'https://maps.google.com/?q=${pos.latitude},${pos.longitude}'
-        : 'Location unavailable';
+    ? 'https://maps.google.com/?q=${pos.latitude},${pos.longitude}'
+    : 'Location unavailable';
+
+    final trackingLink =
+    'https://suraksha-4a1cc.web.app/e/$eventId';
 
     final message =
-        'I need help. My location: $mapLink — sent via Suraksha';
-
+    'SOS! I need help.\n\n'
+    'Track my live location:\n$trackingLink\n\n'
+    'Current location:\n$mapLink\n\n'
+    'Sent via Suraksha';
     /*
      * IMPORTANT:
      *

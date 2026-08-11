@@ -1,73 +1,48 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/ack.dart';
 import '../../core/services/emergency_numbers.dart';
 import '../../core/services/firestore_alert_gateway.dart';
+import '../../core/theme/app_theme.dart';
 
-/// In-app live map used by a guardian to watch a shared session.
-///
-/// Reads the same:
-///
-/// publicTracks/{trackId}
-///
-/// document that the guardian web page uses.
 class GuardianMapScreen extends StatefulWidget {
-  const GuardianMapScreen({
-    super.key,
-    required this.trackId,
-  });
-
-  /// SOS event id or live-session id.
+  const GuardianMapScreen({super.key, required this.trackId});
   final String trackId;
 
   @override
-  State<GuardianMapScreen> createState() =>
-      _GuardianMapScreenState();
+  State<GuardianMapScreen> createState() => _GuardianMapScreenState();
 }
 
-class _GuardianMapScreenState
-    extends State<GuardianMapScreen> {
-  GoogleMapController? _map;
-
+class _GuardianMapScreenState extends State<GuardianMapScreen> {
+  final MapController _mapController = MapController();
+  bool _mapReady = false;
   bool _acked = false;
   bool _sendingAck = false;
+  LatLng? _lastPosition;
 
-  Future<void> _acknowledge(
-    AckResponse response,
-  ) async {
-    if (_sendingAck) {
-      return;
-    }
-
-    setState(() {
-      _sendingAck = true;
-    });
+  Future<void> _acknowledge(AckResponse response) async {
+    if (_sendingAck) return;
+    setState(() => _sendingAck = true);
 
     try {
-      final uid =
-          FirebaseAuth.instance.currentUser?.uid;
-
+      final uid = FirebaseAuth.instance.currentUser?.uid;
       var guardianName = 'A guardian';
 
       if (uid != null) {
-        final userDocument =
-            await FirebaseFirestore.instance
-                .collection('users')
-                .doc(uid)
-                .get();
-
+        final userDocument = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .get();
         guardianName =
-            userDocument.data()?['name']
-                    as String? ??
-                guardianName;
+            userDocument.data()?['name'] as String? ?? guardianName;
       }
 
-      await FirestoreAlertGateway()
-          .acknowledge(
+      await FirestoreAlertGateway().acknowledge(
         widget.trackId,
         Ack(
           id: '',
@@ -77,359 +52,215 @@ class _GuardianMapScreenState
         ),
       );
 
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+      setState(() => _acked = true);
 
-      setState(() {
-        _acked = true;
-      });
-
-      if (response ==
-          AckResponse.callingPolice) {
-        final emergencyNumber =
-            EmergencyNumbers
-                .forDeviceLocale();
-
-        final uri = Uri(
-          scheme: 'tel',
-          path: emergencyNumber,
-        );
-
+      if (response == AckResponse.callingPolice) {
+        final emergencyNumber = EmergencyNumbers.forDeviceLocale();
+        final uri = Uri(scheme: 'tel', path: emergencyNumber);
         if (await canLaunchUrl(uri)) {
-          await launchUrl(
-            uri,
-            mode:
-                LaunchMode.externalApplication,
-          );
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
         }
       }
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Could not send guardian response: $error',
-          ),
+          content: Text('Could not send guardian response: $error'),
         ),
       );
     } finally {
-      if (mounted) {
-        setState(() {
-          _sendingAck = false;
-        });
-      }
+      if (mounted) setState(() => _sendingAck = false);
     }
+  }
+
+  void _moveToPosition(LatLng position) {
+    _lastPosition = position;
+    if (!_mapReady) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_mapReady) return;
+      _mapController.move(position, 16);
+    });
+  }
+
+  void _recenter() {
+    final position = _lastPosition;
+    if (position == null || !_mapReady) return;
+    _mapController.move(position, 16);
   }
 
   @override
   void dispose() {
-    _map?.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    return StreamBuilder<
-        DocumentSnapshot<
-            Map<String, dynamic>>>(
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('publicTracks')
           .doc(widget.trackId)
           .snapshots(),
-      builder: (
-        context,
-        snapshot,
-      ) {
+      builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text(
-                'Guardian tracking',
-              ),
-            ),
-            body: const Center(
-              child: Text(
-                'Could not load live location.',
-              ),
-            ),
+          return const _StatusScaffold(
+            icon: Icons.cloud_off_rounded,
+            title: 'Tracking unavailable',
+            message: 'Could not load the live tracking session.',
           );
         }
 
         if (!snapshot.hasData) {
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text(
-                'Guardian tracking',
-              ),
-            ),
-            body: const Center(
-              child:
-                  CircularProgressIndicator(),
-            ),
+          return const Scaffold(
+            backgroundColor: AppTheme.background,
+            body: Center(child: CircularProgressIndicator()),
           );
         }
 
-        final data =
-            snapshot.data?.data();
+        final data = snapshot.data?.data();
 
         if (data == null) {
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text(
-                'Guardian tracking',
-              ),
-            ),
-            body: const Center(
-              child: Text(
-                'This tracking session is unavailable.',
-              ),
-            ),
+          return const _StatusScaffold(
+            icon: Icons.link_off_rounded,
+            title: 'Session unavailable',
+            message: 'This live tracking link is no longer available.',
           );
         }
 
-        final name =
-            data['userName']
-                    as String? ??
-                'Someone';
+        final name = data['userName'] as String? ?? 'Someone';
+        final status = data['status'] as String? ?? 'active';
+        final kind = data['kind'] as String? ?? 'sos';
+        final latitude = (data['lat'] as num?)?.toDouble();
+        final longitude = (data['lng'] as num?)?.toDouble();
+        final updatedAt = data['updatedAt'];
+        final updated =
+            updatedAt is Timestamp ? updatedAt.toDate() : null;
+        final active = status == 'active';
 
-        final status =
-            data['status']
-                    as String? ??
-                'active';
+        final position = latitude != null && longitude != null
+            ? LatLng(latitude, longitude)
+            : null;
 
-        final kind =
-            data['kind']
-                    as String? ??
-                'sos';
-
-        final latitude =
-            (data['lat'] as num?)
-                ?.toDouble();
-
-        final longitude =
-            (data['lng'] as num?)
-                ?.toDouble();
-
-        final updatedAt =
-            data['updatedAt'];
-
-        final DateTime? updated =
-            updatedAt is Timestamp
-                ? updatedAt.toDate()
-                : null;
-
-        final active =
-            status == 'active';
-
-        final position =
-            latitude != null &&
-                    longitude != null
-                ? LatLng(
-                    latitude,
-                    longitude,
-                  )
-                : null;
-
-        if (position != null &&
-            _map != null) {
-          WidgetsBinding.instance
-              .addPostFrameCallback(
-            (_) {
-              _map?.animateCamera(
-                CameraUpdate.newLatLng(
-                  position,
-                ),
-              );
-            },
-          );
+        if (position != null) {
+          final changed = _lastPosition == null ||
+              _lastPosition!.latitude != position.latitude ||
+              _lastPosition!.longitude != position.longitude;
+          if (changed) _moveToPosition(position);
         }
 
         return Scaffold(
+          backgroundColor: AppTheme.background,
           appBar: AppBar(
-            title: Text(
-              active
-                  ? '$name — live'
-                  : name,
+            titleSpacing: 16,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  kind == 'sos'
+                      ? 'Guardian emergency tracking'
+                      : 'Live location sharing',
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
             ),
-            backgroundColor: active
-                ? const Color(
-                    0xFFE53935,
-                  )
-                : const Color(
-                    0xFF2E7D32,
-                  ),
-            foregroundColor:
-                Colors.white,
+            actions: [
+              IconButton(
+                onPressed: position == null ? null : _recenter,
+                icon: const Icon(Icons.my_location_rounded),
+              ),
+            ],
           ),
-
           body: position == null
-              ? const Center(
-                  child: Text(
-                    'Waiting for location…',
-                  ),
-                )
+              ? _WaitingForLocation(name: name, active: active)
               : Stack(
                   children: [
-                    GoogleMap(
-                      initialCameraPosition:
-                          CameraPosition(
-                        target:
-                            position,
-                        zoom: 16,
+                    FlutterMap(
+                      mapController: _mapController,
+                      options: MapOptions(
+                        initialCenter: position,
+                        initialZoom: 16,
+                        minZoom: 3,
+                        maxZoom: 19,
+                        onMapReady: () {
+                          _mapReady = true;
+                          final target = _lastPosition ?? position;
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _mapReady) {
+                              _mapController.move(target, 16);
+                            }
+                          });
+                        },
                       ),
-                      onMapCreated:
-                          (controller) {
-                        _map =
-                            controller;
-                      },
-                      myLocationEnabled:
-                          true,
-                      myLocationButtonEnabled:
-                          true,
-                      markers: {
-                        Marker(
-                          markerId:
-                              const MarkerId(
-                            'subject',
-                          ),
-                          position:
-                              position,
-                          infoWindow:
-                              InfoWindow(
-                            title: name,
-                          ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'app.suraksha',
+                          maxNativeZoom: 19,
                         ),
-                      },
-                    ),
-
-                    if (updated != null)
-                      const Positioned(
-                        left: 16,
-                        top: 16,
-                        child:
-                            _UpdatedCardPlaceholder(),
-                      ),
-
-                    if (updated != null)
-                      Positioned(
-                        left: 16,
-                        top: 16,
-                        child: Card(
-                          child: Padding(
-                            padding:
-                                const EdgeInsets
-                                    .all(
-                              10,
-                            ),
-                            child: Text(
-                              'Updated ${TimeOfDay.fromDateTime(updated).format(context)}',
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Guardian response controls are shown
-                    // only during an active emergency.
-                    if (kind == 'sos' &&
-                        active)
-                      Positioned(
-                        left: 12,
-                        right: 12,
-                        bottom: 16,
-                        child: _acked
-                            ? const Card(
-                                color:
-                                    Color(
-                                  0xFF2E7D32,
-                                ),
-                                child:
-                                    Padding(
-                                  padding:
-                                      EdgeInsets
-                                          .all(
-                                    14,
-                                  ),
-                                  child: Text(
-                                    'Response sent — they can see help is coming.',
-                                    style:
-                                        TextStyle(
-                                      color:
-                                          Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : Row(
-                                children: [
-                                  Expanded(
-                                    child:
-                                        FilledButton
-                                            .icon(
-                                      onPressed:
-                                          _sendingAck
-                                              ? null
-                                              : () {
-                                                  _acknowledge(
-                                                    AckResponse.onMyWay,
-                                                  );
-                                                },
-                                      icon:
-                                          const Icon(
-                                        Icons
-                                            .directions_run,
-                                      ),
-                                      label:
-                                          const Text(
-                                        "I'm on my way",
-                                      ),
-                                    ),
-                                  ),
-
-                                  const SizedBox(
-                                    width: 8,
-                                  ),
-
-                                  Expanded(
-                                    child:
-                                        FilledButton
-                                            .icon(
-                                      style:
-                                          FilledButton
-                                              .styleFrom(
-                                        backgroundColor:
-                                            const Color(
-                                          0xFFB71C1C,
-                                        ),
-                                      ),
-                                      onPressed:
-                                          _sendingAck
-                                              ? null
-                                              : () {
-                                                  _acknowledge(
-                                                    AckResponse.callingPolice,
-                                                  );
-                                                },
-                                      icon:
-                                          const Icon(
-                                        Icons
-                                            .local_police,
-                                      ),
-                                      label:
-                                          const Text(
-                                        'Call police',
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: position,
+                              width: 82,
+                              height: 92,
+                              alignment: Alignment.topCenter,
+                              child: _SubjectMarker(
+                                name: name,
+                                active: active,
                               ),
+                            ),
+                          ],
+                        ),
+                        const RichAttributionWidget(
+                          attributions: [
+                            TextSourceAttribution(
+                              'OpenStreetMap contributors',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    Positioned(
+                      left: 14,
+                      top: 14,
+                      child: _LiveStatusPill(
+                        active: active,
+                        kind: kind,
                       ),
+                    ),
+                    if (updated != null)
+                      Positioned(
+                        right: 14,
+                        top: 14,
+                        child: _UpdatedPill(updated: updated),
+                      ),
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 12,
+                      child: _GuardianPanel(
+                        name: name,
+                        active: active,
+                        kind: kind,
+                        acked: _acked,
+                        sendingAck: _sendingAck,
+                        onMyWay: () =>
+                            _acknowledge(AckResponse.onMyWay),
+                        onCallPolice: () =>
+                            _acknowledge(AckResponse.callingPolice),
+                      ),
+                    ),
                   ],
                 ),
         );
@@ -438,16 +269,305 @@ class _GuardianMapScreenState
   }
 }
 
-/// Kept const so the analyzer can optimize the static widget tree.
-/// The real timestamp card is rendered immediately above it.
-class _UpdatedCardPlaceholder
-    extends StatelessWidget {
-  const _UpdatedCardPlaceholder();
+class _GuardianPanel extends StatelessWidget {
+  const _GuardianPanel({
+    required this.name,
+    required this.active,
+    required this.kind,
+    required this.acked,
+    required this.sendingAck,
+    required this.onMyWay,
+    required this.onCallPolice,
+  });
+
+  final String name;
+  final bool active;
+  final String kind;
+  final bool acked;
+  final bool sendingAck;
+  final VoidCallback onMyWay;
+  final VoidCallback onCallPolice;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    return const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceElevated.withOpacity(0.97),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: active
+              ? AppTheme.brandPink.withOpacity(0.28)
+              : AppTheme.safeGreen.withOpacity(0.28),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                active
+                    ? Icons.location_searching_rounded
+                    : Icons.check_circle_rounded,
+                color: active
+                    ? AppTheme.emergencyRed
+                    : AppTheme.safeGreen,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  active ? 'Tracking $name' : '$name is safe',
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (kind == 'sos' && active) ...[
+            const SizedBox(height: 16),
+            if (acked)
+              const Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    color: AppTheme.safeGreen,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Response sent — they can see help is coming.',
+                      style: TextStyle(color: AppTheme.textPrimary),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: sendingAck ? null : onMyWay,
+                      icon: const Icon(Icons.directions_run_rounded),
+                      label: const Text("I'm on my way"),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.emergencyRedDark,
+                      ),
+                      onPressed: sendingAck ? null : onCallPolice,
+                      icon: const Icon(Icons.local_police_rounded),
+                      label: const Text('Call police'),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LiveStatusPill extends StatelessWidget {
+  const _LiveStatusPill({
+    required this.active,
+    required this.kind,
+  });
+
+  final bool active;
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        active ? AppTheme.emergencyRed : AppTheme.safeGreen;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceElevated.withOpacity(0.95),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.4)),
+      ),
+      child: Text(
+        active
+            ? kind == 'sos'
+                ? '● LIVE SOS'
+                : '● LIVE SHARE'
+            : '● SESSION ENDED',
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _UpdatedPill extends StatelessWidget {
+  const _UpdatedPill({required this.updated});
+  final DateTime updated;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceElevated.withOpacity(0.95),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        TimeOfDay.fromDateTime(updated).format(context),
+        style: const TextStyle(
+          color: AppTheme.textSecondary,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+}
+
+class _WaitingForLocation extends StatelessWidget {
+  const _WaitingForLocation({
+    required this.name,
+    required this.active,
+  });
+
+  final String name;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        active ? 'Waiting for $name’s location…' : 'Location unavailable',
+        style: const TextStyle(
+          color: AppTheme.textSecondary,
+          fontSize: 16,
+        ),
+      ),
+    );
+  }
+}
+
+class _SubjectMarker extends StatelessWidget {
+  const _SubjectMarker({
+    required this.name,
+    required this.active,
+  });
+
+  final String name;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        active ? AppTheme.emergencyRed : AppTheme.safeGreen;
+
+    return Tooltip(
+      message: name,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(0.35),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.person_pin_circle_rounded,
+              color: Colors.white,
+              size: 30,
+            ),
+          ),
+          Icon(
+            Icons.arrow_drop_down_rounded,
+            color: color,
+            size: 30,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusScaffold extends StatelessWidget {
+  const _StatusScaffold({
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        title: const Text('Guardian Tracking'),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 58, color: AppTheme.textMuted),
+              const SizedBox(height: 18),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

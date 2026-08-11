@@ -375,7 +375,6 @@
       doc,
       collection,
       addDoc,
-      setDoc,
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore.js";
 
@@ -495,19 +494,12 @@
           ack
         );
 
-        /*
-          Keep the guardian/public tracking document aware of the latest
-          response too. This mirrors FirestoreAlertGateway.acknowledge().
-        */
-        await setDoc(
-          doc(db, "publicTracks", eventId),
-          { lastAck: ack },
-          { merge: true }
-        );
-
+        // The acknowledgement was successfully stored.
+        // Do not write to publicTracks here because the guardian browser
+        // is intentionally unauthenticated.
         showLastAck(ack);
         showAckStatus(
-          `Sent: ${responseLabels[response] || response}`,
+          `✓ Response sent: ${responseLabels[response] || response}`,
           "ok"
         );
       } catch (error) {

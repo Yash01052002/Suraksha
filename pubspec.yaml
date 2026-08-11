@@ -17,7 +17,6 @@ dependencies:
 
   # Sensors — shake detection
   sensors_plus: ^4.0.2
-  
 
   # Location + background tracking
   geolocator: ^11.0.0
@@ -26,59 +25,63 @@ dependencies:
 
   # Contacts + comms fallback
   flutter_contacts: ^1.1.7+1
-  url_launcher: ^6.2.5        # tel:/sms: fallbacks
+  url_launcher: ^6.2.5
   permission_handler: ^11.3.0
 
   # Maps
-  google_maps_flutter: ^2.6.0
+  flutter_map: ^8.2.2
+  latlong2: ^0.9.1
 
-  # Backend (Firebase — Phase 0/1). Swap for a custom API behind a repo interface later.
+  # Firebase
   firebase_core: ^2.27.0
   firebase_auth: ^4.17.8
   cloud_firestore: ^4.15.8
   firebase_messaging: ^14.7.19
-  firebase_storage: ^11.6.9        # SOS media (audio/photo evidence)
-  cloud_functions: ^4.6.9          # callable: account/data deletion
+  firebase_storage: ^11.6.9
+  cloud_functions: ^4.6.9
 
   # Localization
   flutter_localizations:
     sdk: flutter
 
-  # Media capture + emergency alarm (Phase 4)
-  # NOTE: audio recording (`record`) is temporarily removed — its federated
-  # packages (record_linux vs record_platform_interface) are mutually
-  # incompatible and fail the build. See MediaService.recordAndUploadAudio.
-  image_picker: ^1.0.7             # photo capture
-  audioplayers: ^6.0.0             # loud siren
-  torch_light: ^1.1.0              # flashlight strobe
+  # Media capture + emergency alarm
+  image_picker: ^1.0.7
+  audioplayers: ^6.0.0
+  torch_light: ^1.1.0
 
   # Local persistence / offline queue
   shared_preferences: ^2.2.2
   path_provider: ^2.1.2
 
-  # Trigger fallbacks — home-screen shortcut + deep link that Siri Shortcut /
-  # iOS Action Button / Back Tap / lock-screen widgets can invoke.
+  # Trigger fallbacks
   quick_actions: ^1.0.7
   app_links: ^6.1.1
 
-  # Always-listening wake-word trigger (on-device keyword spotting).
-  # Requires a Picovoice access key + a trained keyword (.ppn) — see
-  # docs/NATIVE_MODULES.md. Opt-in; off by default.
+  # On-device wake-word trigger
   porcupine_flutter: ^3.0.3
 
   # Utils
-  intl: any # pinned by flutter_localizations / gen-l10n to the SDK's version
+  intl: any
   battery_plus: 6.0.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.1
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
-  generate: true 
+  generate: true
 
-  
   assets:
     - assets/siren.mp3
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/suraksha_app_icon.png"
+  adaptive_icon_background: "#0B1020"
+  adaptive_icon_foreground: "assets/icon/suraksha_app_icon.png"
+  min_sdk_android: 21
+  remove_alpha_ios: true

@@ -6,23 +6,37 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../models/app_user.dart';
 
-/// Phone-number (OTP) authentication + user profile, backed by Firebase Auth
-/// and Firestore. Phone identity fits the trusted-contacts model where
-/// guardians are addressed by number.
+/// Authentication + user profile service.
+///
+/// Supports:
+/// - Phone OTP authentication for the full version
+/// - Anonymous authentication for Demo Mode
+/// - Firestore user profiles
+/// - FCM device-token registration
 class AuthService {
-  AuthService({FirebaseAuth? auth, FirebaseFirestore? db})
-      : _auth = auth ?? FirebaseAuth.instance,
+  AuthService({
+    FirebaseAuth? auth,
+    FirebaseFirestore? db,
+  })  : _auth = auth ?? FirebaseAuth.instance,
         _db = db ?? FirebaseFirestore.instance;
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _db;
 
-  Stream<User?> authState() => _auth.authStateChanges();
+  Stream<User?> authState() {
+    return _auth.authStateChanges();
+  }
+
   User? get current => _auth.currentUser;
 
-  /// Kick off phone verification. On most Android devices [onVerified] may fire
-  /// automatically (instant verification); otherwise [onCodeSent] provides a
-  /// verificationId to pair with the SMS code in [confirmCode].
+  bool get isAnonymous {
+    return _auth.currentUser?.isAnonymous ?? false;
+  }
+
+  // ============================================================
+  // FULL VERSION — PHONE OTP AUTHENTICATION
+  // ============================================================
+
   Future<void> startPhoneAuth({
     required String phoneNumber,
     required void Function(String verificationId) onCodeSent,
@@ -31,60 +45,180 @@ class AuthService {
   }) async {
     await _auth.verifyPhoneNumber(
       phoneNumber: phoneNumber,
-      verificationCompleted: (cred) async {
-        final result = await _auth.signInWithCredential(cred);
-        onVerified(result);
+      verificationCompleted:
+          (PhoneAuthCredential credential) async {
+        try {
+          final result =
+              await _auth.signInWithCredential(
+            credential,
+          );
+
+          onVerified(result);
+        } on FirebaseAuthException catch (e) {
+          onError(e);
+        }
       },
       verificationFailed: onError,
-      codeSent: (verificationId, _) => onCodeSent(verificationId),
-      codeAutoRetrievalTimeout: (_) {},
-      timeout: const Duration(seconds: 60),
+      codeSent: (
+        String verificationId,
+        int? resendToken,
+      ) {
+        onCodeSent(
+          verificationId,
+        );
+      },
+      codeAutoRetrievalTimeout:
+          (String verificationId) {},
+      timeout: const Duration(
+        seconds: 60,
+      ),
     );
   }
 
-  /// Complete manual OTP entry.
   Future<UserCredential> confirmCode({
     required String verificationId,
     required String smsCode,
   }) {
-    final credential = PhoneAuthProvider.credential(
+    final credential =
+        PhoneAuthProvider.credential(
       verificationId: verificationId,
       smsCode: smsCode,
     );
-    return _auth.signInWithCredential(credential);
+
+    return _auth.signInWithCredential(
+      credential,
+    );
   }
 
-  /// Create the profile document on first sign-in and register this device's
-  /// FCM token so the user can also receive guardian acknowledgments.
-  Future<AppUser> ensureProfile({required String name, String? medicalNote}) async {
-    final user = _auth.currentUser!;
-    final ref = _db.collection('users').doc(user.uid);
-    final snap = await ref.get();
+  // ============================================================
+  // DEMO MODE — ANONYMOUS AUTHENTICATION
+  // ============================================================
+
+  Future<UserCredential?> signInDemo() async {
+    final existingUser =
+        _auth.currentUser;
+
+    if (existingUser != null) {
+      return null;
+    }
+
+    return _auth.signInAnonymously();
+  }
+
+  // ============================================================
+  // USER PROFILE
+  // ============================================================
+
+  Future<AppUser> ensureProfile({
+    required String name,
+    String? medicalNote,
+  }) async {
+    final user =
+        _auth.currentUser;
+
+    if (user == null) {
+      throw StateError(
+        'No authenticated Firebase user.',
+      );
+    }
+
+    final ref = _db
+        .collection('users')
+        .doc(user.uid);
+
+    final snap =
+        await ref.get();
 
     if (!snap.exists) {
-      final profile = AppUser(
+      final profile =
+          AppUser(
         id: user.uid,
-        phone: user.phoneNumber ?? '',
-        name: name,
-        medicalNote: medicalNote,
-        createdAt: DateTime.now(),
+        phone:
+            user.phoneNumber ?? '',
+        name: name.trim().isEmpty
+            ? 'Friend'
+            : name.trim(),
+        medicalNote:
+            medicalNote,
+        createdAt:
+            DateTime.now(),
       );
-      await ref.set(profile.toMap());
+
+      await ref.set(
+        profile.toMap(),
+      );
+    } else {
+      final trimmedName =
+          name.trim();
+
+      if (trimmedName.isNotEmpty) {
+        await ref.set(
+          {
+            'name':
+                trimmedName,
+          },
+          SetOptions(
+            merge: true,
+          ),
+        );
+      }
     }
-    await _registerToken(ref);
-    return AppUser.fromMap(user.uid, (await ref.get()).data()!);
+
+    await _registerToken(
+      ref,
+    );
+
+    final updated =
+        await ref.get();
+
+    final data =
+        updated.data();
+
+    if (data == null) {
+      throw StateError(
+        'Could not load user profile.',
+      );
+    }
+
+    return AppUser.fromMap(
+      user.uid,
+      data,
+    );
   }
 
-  Future<void> _registerToken(DocumentReference ref) async {
+  // ============================================================
+  // PUSH TOKEN
+  // ============================================================
+
+  Future<void> _registerToken(
+    DocumentReference<Map<String, dynamic>> ref,
+  ) async {
     try {
-      final token = await FirebaseMessaging.instance.getToken();
+      final token =
+          await FirebaseMessaging.instance
+              .getToken();
+
       if (token != null) {
-        await ref.set({'fcmToken': token}, SetOptions(merge: true));
+        await ref.set(
+          {
+            'fcmToken':
+                token,
+          },
+          SetOptions(
+            merge: true,
+          ),
+        );
       }
     } catch (_) {
-      // Non-fatal: user can still send alerts, just won't receive push.
+      // Non-fatal.
     }
   }
 
-  Future<void> signOut() => _auth.signOut();
+  // ============================================================
+  // SIGN OUT
+  // ============================================================
+
+  Future<void> signOut() {
+    return _auth.signOut();
+  }
 }

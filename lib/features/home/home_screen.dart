@@ -23,7 +23,6 @@ import '../live/live_share_card.dart';
 import '../privacy/privacy_screen.dart';
 import '../settings/shake_settings_screen.dart';
 import '../sos/shake_detector.dart';
-import '../sos/sos_button.dart';
 import '../sos/sos_history_screen.dart';
 import '../sos/sos_service.dart';
 
@@ -252,198 +251,237 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sos =
-        context.watch<SosController>();
+    final sos = context.watch<SosController>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Suraksha',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
+    Future<void> openContacts() async {
+      final repo = _repo;
+      if (repo == null) return;
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ContactsScreen(repo: repo),
+        ),
+      );
+
+      if (!mounted) return;
+      await _refreshContacts();
+    }
+
+    void openCommunity() {
+      final repo = _safetyRepo;
+      if (repo == null) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => CommunityMapScreen(repo: repo),
+        ),
+      );
+    }
+
+    void openHistory() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SosHistoryScreen(
+            userId: sos.currentUserId,
           ),
         ),
-        actions: [
-          // SHAKE PROTECTION
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                _shakeEnabled
-                    ? Icons.vibration
-                    : Icons.vibration_outlined,
-                size: 18,
+      );
+    }
+
+    void openSettings() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const ShakeSettingsScreen(),
+        ),
+      );
+    }
+
+    return Scaffold(
+      extendBody: true,
+      appBar: AppBar(
+        toolbarHeight: 72,
+        titleSpacing: 20,
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(
+                gradient: AppTheme.brandGradient,
+                shape: BoxShape.circle,
               ),
-              Switch(
+              child: const Icon(
+                Icons.shield_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Text(
+              'Suraksha',
+              style: TextStyle(
+                color: AppTheme.brandPink,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (!sos.isActive && !sos.isCountingDown)
+            Tooltip(
+              message: _shakeEnabled
+                  ? 'Protection enabled'
+                  : 'Protection disabled',
+              child: Switch(
                 value: _shakeEnabled,
                 onChanged: (value) {
-                  setState(() {
-                    _shakeEnabled = value;
-                  });
-
+                  setState(() => _shakeEnabled = value);
                   _settingsService.update(
                     _settingsService.settings.copyWith(
                       shakeEnabled: value,
                     ),
                   );
-
-                  if (value) {
-                    _enableProtection();
-                  } else {
-                    _disableProtection();
-                  }
+                  value ? _enableProtection() : _disableProtection();
                 },
               ),
-            ],
-          ),
-
-          // TRUSTED CONTACTS
-          IconButton(
-            icon: const Icon(
-              Icons.group_outlined,
             ),
-            tooltip: 'Trusted contacts',
-            onPressed: () async {
-              final repo = _repo;
-
-              if (repo == null) {
-                return;
-              }
-
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ContactsScreen(
-                    repo: repo,
-                  ),
-                ),
-              );
-
-              if (!mounted) {
-                return;
-              }
-
-              await _refreshContacts();
-            },
-          ),
-
-          // COMMUNITY MAP
-          if (_safetyRepo != null)
-            IconButton(
-              icon: const Icon(
-                Icons.map_outlined,
-              ),
-              tooltip: 'Community safety map',
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => CommunityMapScreen(
-                      repo: _safetyRepo!,
-                    ),
-                  ),
-                );
-              },
-            ),
-
-          // MORE MENU
           PopupMenuButton<String>(
             tooltip: 'More',
-            icon: const Icon(
-              Icons.more_vert,
-            ),
             onSelected: (value) {
-              if (value == 'history') {
-                final controller =
-                    context.read<SosController>();
-
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SosHistoryScreen(
-                      userId: controller.currentUserId,
+              switch (value) {
+                case 'contacts':
+                  openContacts();
+                  break;
+                case 'history':
+                  openHistory();
+                  break;
+                case 'settings':
+                  openSettings();
+                  break;
+                case 'privacy':
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PrivacyScreen(),
                     ),
-                  ),
-                );
-              } else if (value == 'settings') {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        const ShakeSettingsScreen(),
-                  ),
-                );
-              } else if (value == 'privacy') {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        const PrivacyScreen(),
-                  ),
-                );
+                  );
+                  break;
               }
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem<String>(
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'contacts',
+                child: ListTile(
+                  leading: Icon(Icons.people_alt_outlined),
+                  title: Text('Trusted contacts'),
+                ),
+              ),
+              PopupMenuItem(
                 value: 'history',
-                child: Row(
-                  children: [
-                    Icon(Icons.history),
-                    SizedBox(width: 12),
-                    Text('SOS History'),
-                  ],
+                child: ListTile(
+                  leading: Icon(Icons.history_rounded),
+                  title: Text('SOS history'),
                 ),
               ),
-              PopupMenuItem<String>(
+              PopupMenuItem(
                 value: 'settings',
-                child: Row(
-                  children: [
-                    Icon(Icons.tune),
-                    SizedBox(width: 12),
-                    Text('Shake Settings'),
-                  ],
+                child: ListTile(
+                  leading: Icon(Icons.tune_rounded),
+                  title: Text('Protection settings'),
                 ),
               ),
-              PopupMenuItem<String>(
+              PopupMenuItem(
                 value: 'privacy',
-                child: Row(
-                  children: [
-                    Icon(Icons.privacy_tip_outlined),
-                    SizedBox(width: 12),
-                    Text('Privacy & Data'),
-                  ],
+                child: ListTile(
+                  leading: Icon(Icons.privacy_tip_outlined),
+                  title: Text('Privacy & data'),
                 ),
               ),
             ],
           ),
-
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
         ],
       ),
-
-      body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(
-            milliseconds: 300,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: AppTheme.darkBackgroundGradient,
+        ),
+        child: SafeArea(
+          top: false,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 350),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: sos.isCountingDown
+                ? _CountdownView(
+                    key: const ValueKey('countdown'),
+                    remaining: sos.countdownRemaining,
+                  )
+                : sos.isActive
+                    ? _ActiveView(
+                        key: const ValueKey('active'),
+                        event: sos.active!,
+                      )
+                    : _IdleView(
+                        key: const ValueKey('idle'),
+                        contacts: _contacts,
+                        shakeEnabled: _shakeEnabled,
+                        onContactsTap: openContacts,
+                        onCommunityTap: openCommunity,
+                        onHistoryTap: openHistory,
+                        onSettingsTap: openSettings,
+                      ),
           ),
-          child: sos.isCountingDown
-              ? _CountdownView(
-                  key: const ValueKey(
-                    'countdown',
-                  ),
-                  remaining:
-                      sos.countdownRemaining,
-                )
-              : sos.isActive
-                  ? _ActiveView(
-                      key: const ValueKey(
-                        'active',
-                      ),
-                      event: sos.active!,
-                    )
-                  : _IdleView(
-                      key: const ValueKey(
-                        'idle',
-                      ),
-                      contacts: _contacts,
-                    ),
         ),
       ),
+      bottomNavigationBar: (!sos.isActive && !sos.isCountingDown)
+          ? NavigationBar(
+              selectedIndex: 0,
+              onDestinationSelected: (index) {
+                switch (index) {
+                  case 1:
+                    openContacts();
+                    break;
+                  case 2:
+                    openCommunity();
+                    break;
+                  case 3:
+                    openHistory();
+                    break;
+                  case 4:
+                    openSettings();
+                    break;
+                }
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.people_outline),
+                  selectedIcon: Icon(Icons.people_rounded),
+                  label: 'Contacts',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.map_outlined),
+                  selectedIcon: Icon(Icons.map_rounded),
+                  label: 'Map',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.history_outlined),
+                  selectedIcon: Icon(Icons.history_rounded),
+                  label: 'History',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.tune_outlined),
+                  selectedIcon: Icon(Icons.tune_rounded),
+                  label: 'Settings',
+                ),
+              ],
+            )
+          : null,
     );
   }
 }
@@ -456,130 +494,543 @@ class _IdleView extends StatelessWidget {
   const _IdleView({
     super.key,
     required this.contacts,
+    required this.shakeEnabled,
+    required this.onContactsTap,
+    required this.onCommunityTap,
+    required this.onHistoryTap,
+    required this.onSettingsTap,
   });
 
   final List<TrustedContact> contacts;
+  final bool shakeEnabled;
+  final VoidCallback onContactsTap;
+  final VoidCallback onCommunityTap;
+  final VoidCallback onHistoryTap;
+  final VoidCallback onSettingsTap;
 
   @override
   Widget build(BuildContext context) {
-    final sos =
-        context.read<SosController>();
+    final sos = context.read<SosController>();
+    final settings = context.watch<SettingsService>().settings;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight:
-              MediaQuery.sizeOf(context).height -
-                  180,
-        ),
-        child: Column(
-          mainAxisAlignment:
-              MainAxisAlignment.center,
-          children: [
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 8,
-              ),
-              decoration: BoxDecoration(
-                color: AppTheme.safeGreen
-                    .withOpacity(0.12),
-                borderRadius:
-                    BorderRadius.circular(30),
-              ),
-              child: const Row(
-                mainAxisSize:
-                    MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.shield_outlined,
-                    color:
-                        AppTheme.safeGreen,
-                    size: 18,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Protection Ready',
-                    style: TextStyle(
-                      color:
-                          AppTheme.safeGreen,
-                      fontWeight:
-                          FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 36),
-
-            SosButton(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 104),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ProtectionHero(
+            shakeEnabled: shakeEnabled,
+            voiceEnabled: settings.voiceTriggerEnabled,
+          ),
+          const SizedBox(height: 22),
+          Center(
+            child: _PremiumSosButton(
               onTriggered: () {
                 sos.trigger(
                   SosTrigger.manual,
                   contacts,
+                  silent: settings.stealthMode,
+                  countdownSeconds: settings.countdownSeconds,
                 );
               },
             ),
-
-            const SizedBox(height: 32),
-
-            Text(
-              'Need help?',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(
-                    fontWeight:
-                        FontWeight.w700,
-                  ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Press and hold for emergency help',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontWeight: FontWeight.w500,
             ),
-
-            const SizedBox(height: 8),
-
-            const Text(
-              'Hold the SOS button or shake your phone '
-              'to alert your trusted contacts.',
-              textAlign:
-                  TextAlign.center,
-            ),
-
-            const SizedBox(height: 20),
-
-            Card(
-              child: ListTile(
-                leading:
-                    const CircleAvatar(
-                  child: Icon(
-                    Icons.people_outline,
-                  ),
-                ),
-                title: const Text(
-                  'Trusted Contacts',
-                ),
-                subtitle: Text(
-                  '${contacts.length} contact(s) configured',
-                ),
-                trailing: Icon(
-                  contacts.isEmpty
-                      ? Icons.warning_amber
-                      : Icons.check_circle,
-                  color: contacts.isEmpty
-                      ? Colors.orange
-                      : AppTheme.safeGreen,
+          ),
+          const SizedBox(height: 26),
+          Row(
+            children: [
+              const Expanded(
+                child: _StatusCard(
+                  icon: Icons.location_on_rounded,
+                  iconColor: AppTheme.safeGreen,
+                  title: 'Live Location',
+                  value: 'Ready',
+                  subtitle: 'GPS emergency sharing',
+                  onTap: null,
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatusCard(
+                  icon: Icons.people_alt_rounded,
+                  iconColor: AppTheme.brandPurple,
+                  title: 'Trusted Contacts',
+                  value: '${contacts.length}',
+                  subtitle: contacts.isEmpty
+                      ? 'Add trusted contacts'
+            : '${contacts.length} guardian${contacts.length == 1 ? '' : 's'} ready',
+              onTap: onContactsTap,
+      ),
+    ),
+  ],
+),
+          const SizedBox(height: 26),
+          const _SectionTitle(
+            title: 'Safety tools',
+            subtitle: 'Protection features ready when you need them',
+          ),
+          const SizedBox(height: 12),
+          const LiveShareCard(),
+          const SizedBox(height: 12),
+          const JourneyCard(),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickTool(
+                  icon: Icons.vibration_rounded,
+                  label: 'Shake',
+                  active: shakeEnabled,
+                  onTap: onSettingsTap,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickTool(
+                  icon: Icons.mic_rounded,
+                  label: 'Voice',
+                  active: settings.voiceTriggerEnabled,
+                  onTap: onSettingsTap,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickTool(
+                  icon: Icons.map_rounded,
+                  label: 'Community',
+                  active: true,
+                  onTap: onCommunityTap,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickTool(
+                  icon: Icons.history_rounded,
+                  label: 'History',
+                  active: true,
+                  onTap: onHistoryTap,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  AppTheme.brandPurple.withOpacity(0.18),
+                  AppTheme.brandPink.withOpacity(0.10),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: AppTheme.divider),
             ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.verified_user_rounded,
+                  color: AppTheme.brandPink,
+                  size: 30,
+                ),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Your safety. Your control.',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Suraksha keeps emergency tools close without getting in your way.',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-            const SizedBox(height: 16),
+class _ProtectionHero extends StatelessWidget {
+  const _ProtectionHero({
+    required this.shakeEnabled,
+    required this.voiceEnabled,
+  });
 
-            const LiveShareCard(),
+  final bool shakeEnabled;
+  final bool voiceEnabled;
 
-            const SizedBox(height: 12),
+  @override
+  Widget build(BuildContext context) {
+    final protectionOn = shakeEnabled || voiceEnabled;
 
-            const JourneyCard(),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppTheme.divider),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.brandPurple.withOpacity(0.08),
+            blurRadius: 30,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              gradient: protectionOn
+                  ? AppTheme.brandGradient
+                  : null,
+              color: protectionOn ? null : AppTheme.surfaceSoft,
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: Icon(
+              protectionOn
+                  ? Icons.shield_rounded
+                  : Icons.shield_outlined,
+              color: protectionOn ? Colors.white : AppTheme.textMuted,
+              size: 29,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  protectionOn ? 'Protection Ready' : 'Protection Paused',
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  protectionOn
+                      ? 'Emergency triggers are standing by'
+                      : 'Enable shake or voice protection',
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: protectionOn
+                  ? AppTheme.safeGreen
+                  : AppTheme.textMuted,
+              shape: BoxShape.circle,
+              boxShadow: protectionOn
+                  ? [
+                      BoxShadow(
+                        color: AppTheme.safeGreen.withOpacity(0.5),
+                        blurRadius: 10,
+                      ),
+                    ]
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PremiumSosButton extends StatefulWidget {
+  const _PremiumSosButton({required this.onTriggered});
+
+  final VoidCallback onTriggered;
+
+  @override
+  State<_PremiumSosButton> createState() => _PremiumSosButtonState();
+}
+
+class _PremiumSosButtonState extends State<_PremiumSosButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+      lowerBound: 0,
+      upperBound: 1,
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Emergency SOS. Press and hold to activate.',
+      child: GestureDetector(
+        onLongPress: widget.onTriggered,
+        child: AnimatedBuilder(
+          animation: _pulse,
+          builder: (context, child) {
+            return Container(
+              width: 236 + (_pulse.value * 8),
+              height: 236 + (_pulse.value * 8),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.emergencyRed.withOpacity(
+                      0.20 + (_pulse.value * 0.12),
+                    ),
+                    blurRadius: 34 + (_pulse.value * 18),
+                    spreadRadius: 7 + (_pulse.value * 6),
+                  ),
+                ],
+                border: Border.all(
+                  color: AppTheme.emergencyRed.withOpacity(0.18),
+                  width: 1,
+                ),
+              ),
+              child: Container(
+                width: 190,
+                height: 190,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppTheme.emergencyGradient,
+                  border: Border.all(
+                    color: const Color(0xFFFFA0AE),
+                    width: 4,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x77000000),
+                      blurRadius: 22,
+                      offset: Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'SOS',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 54,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'HOLD TO ALERT',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String value;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+      child: Ink(
+        height: 145,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: AppTheme.divider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: iconColor.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: iconColor),
+                ),
+                const Spacer(),
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: iconColor,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              title,
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.textMuted,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title, required this.subtitle});
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: AppTheme.textPrimary,
+            fontWeight: FontWeight.w800,
+            fontSize: 20,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: const TextStyle(color: AppTheme.textMuted),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickTool extends StatelessWidget {
+  const _QuickTool({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppTheme.divider),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              color: active ? AppTheme.brandPink : AppTheme.textMuted,
+              size: 25,
+            ),
+            const SizedBox(height: 7),
+            Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
       ),
@@ -591,8 +1042,7 @@ class _IdleView extends StatelessWidget {
 // COUNTDOWN VIEW
 // ============================================================
 
-class _CountdownView
-    extends StatelessWidget {
+class _CountdownView extends StatelessWidget {
   const _CountdownView({
     super.key,
     required this.remaining,
@@ -602,83 +1052,68 @@ class _CountdownView
 
   @override
   Widget build(BuildContext context) {
-    final sos =
-        context.read<SosController>();
+    final sos = context.read<SosController>();
 
     return Center(
       child: SingleChildScrollView(
-        padding:
-            const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(28),
         child: Column(
-          mainAxisAlignment:
-              MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              color: AppTheme.emergencyRed,
+              size: 52,
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Emergency countdown',
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Your SOS will be sent when the timer reaches zero.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 32),
             Container(
-              width: 140,
-              height: 140,
-              alignment:
-                  Alignment.center,
+              width: 190,
+              height: 190,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppTheme.emergencyRed
-                    .withOpacity(0.12),
+                gradient: AppTheme.emergencyGradient,
                 border: Border.all(
-                  color:
-                      AppTheme.emergencyRed,
+                  color: const Color(0xFFFF9AAA),
                   width: 5,
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.emergencyRed.withOpacity(0.28),
+                    blurRadius: 40,
+                    spreadRadius: 12,
+                  ),
+                ],
               ),
               child: Text(
                 '$remaining',
-                style:
-                    const TextStyle(
-                  fontSize: 64,
-                  fontWeight:
-                      FontWeight.w900,
-                  color:
-                      AppTheme.emergencyRed,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 78,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
-
-            const SizedBox(height: 28),
-
-            Text(
-              'Sending SOS...',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
-            ),
-
-            const SizedBox(height: 10),
-
-            const Text(
-              'Your emergency alert will activate '
-              'when the countdown reaches zero.',
-              textAlign:
-                  TextAlign.center,
-            ),
-
-            const SizedBox(height: 28),
-
-            SizedBox(
-              width:
-                  double.infinity,
-              child:
-                  FilledButton.tonalIcon(
-                onPressed:
-                    sos.cancelCountdown,
-                icon: const Icon(
-                  Icons.close,
-                ),
-                label: const Text(
-                  "I'm safe — cancel SOS",
-                ),
-              ),
+            const SizedBox(height: 34),
+            OutlinedButton.icon(
+              onPressed: sos.cancelCountdown,
+              icon: const Icon(Icons.close_rounded),
+              label: const Text("I'm safe — cancel SOS"),
             ),
           ],
         ),
@@ -832,260 +1267,132 @@ class _ActiveViewState
 
   @override
   Widget build(BuildContext context) {
-    final sos =
-        context.watch<SosController>();
-
-    final event =
-        widget.event;
-
-    final hasLocation =
-        event.lat != null &&
-            event.lng != null;
+    final sos = context.watch<SosController>();
+    final event = widget.event;
+    final hasLocation = event.lat != null && event.lng != null;
 
     return SingleChildScrollView(
-      padding:
-          const EdgeInsets.fromLTRB(
-        20,
-        18,
-        20,
-        30,
-      ),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 30),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            width: 96,
-            height: 96,
-            decoration:
-                BoxDecoration(
-              shape:
-                  BoxShape.circle,
-              color: AppTheme
-                  .emergencyRed
-                  .withOpacity(0.14),
-              border: Border.all(
-                color: AppTheme
-                    .emergencyRed,
-                width: 3,
-              ),
-            ),
-            child: const Icon(
-              Icons.warning_rounded,
-              color: AppTheme
-                  .emergencyRed,
-              size: 58,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          Text(
-            'EMERGENCY ACTIVE',
-            textAlign:
-                TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .headlineMedium
-                ?.copyWith(
-                  color: AppTheme
-                      .emergencyRed,
-                  fontWeight:
-                      FontWeight.w900,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              gradient: AppTheme.emergencyGradient,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.emergencyRed.withOpacity(0.22),
+                  blurRadius: 26,
+                  offset: const Offset(0, 10),
                 ),
-          ),
-
-          const SizedBox(height: 8),
-
-          const Text(
-            'Live tracking is active.\n'
-            'Your trusted contacts have been notified.',
-            textAlign:
-                TextAlign.center,
-          ),
-
-          const SizedBox(height: 22),
-
-          Container(
-            width:
-                double.infinity,
-            padding:
-                const EdgeInsets
-                    .symmetric(
-              horizontal: 16,
-              vertical: 17,
+              ],
             ),
-            decoration:
-                BoxDecoration(
-              color: AppTheme
-                  .emergencyRed
-                  .withOpacity(0.08),
-              borderRadius:
-                  BorderRadius.circular(
-                18,
-              ),
-              border: Border.all(
-                color: AppTheme
-                    .emergencyRed
-                    .withOpacity(0.30),
-              ),
-            ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(
-                  Icons
-                      .wifi_tethering,
-                  color: AppTheme
-                      .emergencyRed,
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'LIVE TRACKING',
-                    style:
-                        TextStyle(
-                      fontWeight:
-                          FontWeight
-                              .w800,
-                      fontSize: 16,
-                    ),
+                const Icon(Icons.sos_rounded, color: Colors.white, size: 30),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'SOS ACTIVE',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 18,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Your trusted contacts have been notified',
+                        style: TextStyle(color: Color(0xFFFFE8EC)),
+                      ),
+                    ],
                   ),
                 ),
-                _LiveDot(),
+                Text(
+                  _formattedDuration,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ],
             ),
           ),
-
-          const SizedBox(height: 12),
-
-          Card(
-            child: ListTile(
-              leading:
-                  const CircleAvatar(
-                child: Icon(
-                  Icons.timer_outlined,
-                ),
-              ),
-              title: const Text(
-                'SOS Duration',
-              ),
-              trailing: Text(
-                _formattedDuration,
-                style:
-                    const TextStyle(
-                  fontSize: 21,
-                  fontWeight:
-                      FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          // EXTERNAL GOOGLE MAP
+          const SizedBox(height: 16),
           Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius:
-                  BorderRadius.circular(
-                18,
-              ),
-              onTap: hasLocation
-                  ? () =>
-                      _openGoogleMaps()
-                  : null,
+              borderRadius: BorderRadius.circular(24),
+              onTap: hasLocation ? _openGoogleMaps : null,
               child: Ink(
-                width:
-                    double.infinity,
-                height: 170,
-                decoration:
-                    BoxDecoration(
-                  borderRadius:
-                      BorderRadius
-                          .circular(
-                    18,
-                  ),
-                  color: Theme.of(
-                    context,
-                  )
-                      .colorScheme
-                      .surfaceContainerHighest,
-                  border: Border.all(
-                    color: Theme.of(
-                      context,
-                    ).dividerColor,
-                  ),
+                height: 220,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: AppTheme.divider),
                 ),
                 child: Column(
-                  mainAxisAlignment:
-                      MainAxisAlignment
-                          .center,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      Icons.map_outlined,
-                      size: 52,
-                      color: hasLocation
-                          ? Theme.of(
-                              context,
-                            )
-                              .colorScheme
-                              .primary
-                          : Theme.of(
-                              context,
-                            )
-                              .disabledColor,
-                    ),
-
-                    const SizedBox(
-                      height: 8,
-                    ),
-
-                    const Text(
-                      'Live Map',
-                      style:
-                          TextStyle(
-                        fontSize: 18,
-                        fontWeight:
-                            FontWeight
-                                .w700,
+                    Container(
+                      width: 74,
+                      height: 74,
+                      decoration: BoxDecoration(
+                        color: AppTheme.infoBlue.withOpacity(0.13),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        hasLocation
+                            ? Icons.location_on_rounded
+                            : Icons.location_searching_rounded,
+                        color: hasLocation
+                            ? AppTheme.infoBlue
+                            : AppTheme.textMuted,
+                        size: 38,
                       ),
                     ),
-
-                    const SizedBox(
-                      height: 4,
+                    const SizedBox(height: 16),
+                    Text(
+                      hasLocation ? 'Live location is active' : 'Finding your location…',
+                      style: const TextStyle(
+                        color: AppTheme.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-
+                    const SizedBox(height: 7),
                     Text(
                       hasLocation
-                          ? 'Tap to open Google Maps'
-                          : 'Waiting for GPS...',
+                          ? '${event.lat!.toStringAsFixed(6)}, ${event.lng!.toStringAsFixed(6)}'
+                          : 'Keep GPS enabled for emergency tracking',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppTheme.textSecondary),
                     ),
-
                     if (hasLocation) ...[
-                      const SizedBox(
-                        height: 8,
-                      ),
-
+                      const SizedBox(height: 12),
                       const Row(
-                        mainAxisSize:
-                            MainAxisSize
-                                .min,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Open location',
-                            style:
-                                TextStyle(
-                              fontWeight:
-                                  FontWeight
-                                      .w600,
+                            'Open in Google Maps',
+                            style: TextStyle(
+                              color: AppTheme.brandPink,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          SizedBox(
-                            width: 5,
-                          ),
+                          SizedBox(width: 5),
                           Icon(
-                            Icons
-                                .open_in_new,
-                            size: 17,
+                            Icons.open_in_new_rounded,
+                            size: 16,
+                            color: AppTheme.brandPink,
                           ),
                         ],
                       ),
@@ -1095,219 +1402,173 @@ class _ActiveViewState
               ),
             ),
           ),
-
-          if (hasLocation) ...[
-            const SizedBox(height: 12),
-
-            Card(
-              child: ListTile(
-                leading:
-                    const CircleAvatar(
-                  child: Icon(
-                    Icons
-                        .location_on_outlined,
-                  ),
-                ),
-                title: const Text(
-                  'Current Location',
-                ),
-                subtitle: Text(
-                  '${event.lat!.toStringAsFixed(6)}, '
-                  '${event.lng!.toStringAsFixed(6)}',
-                ),
-                trailing:
-                    IconButton(
-                  tooltip:
-                      'Open Google Maps',
-                  icon: const Icon(
-                    Icons.open_in_new,
-                  ),
-                  onPressed: () {
-                    _openGoogleMaps();
-                  },
-                ),
-              ),
-            ),
-          ],
-
-          if (event.batteryPct !=
-              null) ...[
-            const SizedBox(height: 12),
-
-            Card(
-              child: ListTile(
-                leading:
-                    const CircleAvatar(
-                  child: Icon(
-                    Icons.battery_full,
-                  ),
-                ),
-                title: const Text(
-                  'Battery',
-                ),
-                trailing: Text(
-                  '${event.batteryPct}%',
-                  style:
-                      const TextStyle(
-                    fontSize: 18,
-                    fontWeight:
-                        FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-          ],
-
           const SizedBox(height: 12),
-
-          Card(
-            child: ListTile(
-              leading:
-                  const CircleAvatar(
-                child: Icon(
-                  Icons
-                      .notifications_active_outlined,
+          Row(
+            children: [
+              Expanded(
+                child: _EmergencyInfoCard(
+                  icon: Icons.wifi_tethering_rounded,
+                  color: AppTheme.safeGreen,
+                  label: 'Live tracking',
+                  value: hasLocation ? 'Active' : 'Connecting',
                 ),
               ),
-              title: const Text(
-                'Emergency Alert',
+              const SizedBox(width: 12),
+              Expanded(
+                child: _EmergencyInfoCard(
+                  icon: Icons.battery_full_rounded,
+                  color: AppTheme.warningAmber,
+                  label: 'Battery',
+                  value: event.batteryPct == null ? '—' : '${event.batteryPct}%',
+                ),
               ),
-              subtitle: Text(
-                event.trigger ==
-                        SosTrigger.shake
-                    ? 'Triggered by phone shake'
-                    : 'Triggered manually',
-              ),
-              trailing:
-                  const Icon(
-                Icons.check_circle,
-                color: AppTheme
-                    .safeGreen,
-              ),
-            ),
+            ],
           ),
-
+          const SizedBox(height: 12),
+          _EmergencyInfoCard(
+            icon: Icons.notifications_active_rounded,
+            color: AppTheme.emergencyRed,
+            label: 'Emergency trigger',
+            value: event.trigger == SosTrigger.shake
+                ? 'Triggered by shake'
+                : 'Triggered manually',
+          ),
           if (sos.acks.isNotEmpty) ...[
-            const SizedBox(height: 20),
-
-            Align(
-              alignment:
-                  Alignment.centerLeft,
-              child: Text(
-                'Guardian responses',
-                style: Theme.of(
-                  context,
-                )
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(
-                      fontWeight:
-                          FontWeight
-                              .bold,
-                    ),
-              ),
+            const SizedBox(height: 22),
+            const _SectionTitle(
+              title: 'Guardian responses',
+              subtitle: 'People who have responded to your SOS',
             ),
-
-            const SizedBox(height: 8),
-
-            for (final ack
-                in sos.acks.take(3))
-              Card(
-                color: AppTheme
-                    .safeGreen
-                    .withOpacity(
-                      0.12,
+            const SizedBox(height: 10),
+            for (final ack in sos.acks.take(3))
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.divider),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppTheme.safeGreen.withOpacity(0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        color: AppTheme.safeGreen,
+                      ),
                     ),
-                child: ListTile(
-                  leading:
-                      const Icon(
-                    Icons.check_circle,
-                    color: AppTheme
-                        .safeGreen,
-                  ),
-                  title: Text(
-                    ack.guardianName,
-                  ),
-                  subtitle: Text(
-                    ack.response.label,
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ack.guardianName,
+                            style: const TextStyle(
+                              color: AppTheme.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            ack.response.label,
+                            style: const TextStyle(color: AppTheme.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
           ],
+          const SizedBox(height: 20),
+          if (sos.alarmService.isActive) ...[
+            OutlinedButton.icon(
+              onPressed: sos.alarmService.stop,
+              icon: const Icon(Icons.volume_off_rounded),
+              label: const Text('Silence siren'),
+            ),
+            const SizedBox(height: 10),
+          ],
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.safeGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: sos.resolve,
+            icon: const Icon(Icons.verified_rounded),
+            label: const Text("I'm safe now — stop sharing"),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-          if (sos.alarmService
-              .isActive) ...[
-            const SizedBox(height: 18),
+class _EmergencyInfoCard extends StatelessWidget {
+  const _EmergencyInfoCard({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
 
-            SizedBox(
-              width:
-                  double.infinity,
-              child:
-                  OutlinedButton.icon(
-                style:
-                    OutlinedButton
-                        .styleFrom(
-                  foregroundColor:
-                      AppTheme
-                          .emergencyRed,
-                  padding:
-                      const EdgeInsets
-                          .symmetric(
-                    vertical: 15,
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.divider),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: AppTheme.textMuted,
+                    fontSize: 11,
                   ),
                 ),
-                onPressed: () {
-                  sos.alarmService
-                      .stop();
-                },
-                icon: const Icon(
-                  Icons.volume_off,
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                label: const Text(
-                  'Silence siren',
-                ),
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 12),
-
-          SizedBox(
-            width:
-                double.infinity,
-            child:
-                FilledButton.icon(
-              style:
-                  FilledButton.styleFrom(
-                backgroundColor:
-                    AppTheme.safeGreen,
-                foregroundColor:
-                    Colors.white,
-                padding:
-                    const EdgeInsets
-                        .symmetric(
-                  vertical: 17,
-                ),
-              ),
-              onPressed:
-                  sos.resolve,
-              icon: const Icon(
-                Icons
-                    .check_circle_outline,
-              ),
-              label: const Text(
-                "I'm safe now — stop sharing",
-                style:
-                    TextStyle(
-                  fontSize: 16,
-                  fontWeight:
-                      FontWeight.w700,
-                ),
-              ),
+              ],
             ),
           ),
-
-          const SizedBox(height: 24),
         ],
       ),
     );
